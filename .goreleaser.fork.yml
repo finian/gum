@@ -1,0 +1,107 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+#
+# Release config for this fork, using the free (OSS) edition of GoReleaser.
+# It lives next to the upstream .goreleaser.yml (which needs GoReleaser Pro and
+# Charm's own secrets) so merging upstream changes never conflicts with it.
+#
+# Used by .github/workflows/fork-release.yml when a `v*-fork.*` tag is pushed.
+# Try it locally without publishing anything:
+#
+#   goreleaser release --snapshot --clean --config .goreleaser.fork.yml
+
+version: 2
+
+project_name: gum
+
+before:
+  hooks:
+    - rm -rf completions manpages
+    - mkdir completions manpages
+    - sh -c 'go run . completion bash >./completions/gum.bash'
+    - sh -c 'go run . completion zsh >./completions/gum.zsh'
+    - sh -c 'go run . completion fish >./completions/gum.fish'
+    - sh -c 'go run . man | gzip -c >./manpages/gum.1.gz'
+
+builds:
+  - main: .
+    binary: gum
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.Version=v{{ .Version }} -X main.CommitSHA={{ .Commit }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+      - arm
+    goarm:
+      - "7"
+    ignore:
+      - goos: darwin
+        goarch: arm
+      - goos: windows
+        goarch: arm
+
+archives:
+  - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    # Same naming as upstream, e.g. gum_2.0.2-fork.1_Darwin_arm64.tar.gz
+    name_template: >-
+      {{ .ProjectName }}_
+      {{- .Version }}_
+      {{- title .Os }}_
+      {{- if eq .Arch "amd64" }}x86_64
+      {{- else }}{{ .Arch }}{{ end }}
+      {{- with .Arm }}v{{ . }}{{ end }}
+    wrap_in_directory: true
+    files:
+      - README*
+      - LICENSE*
+      - manpages/*
+      - completions/*
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ .Version }}-snapshot.{{ .ShortCommit }}"
+
+changelog:
+  sort: asc
+  use: git
+  filters:
+    exclude:
+      - "^test:"
+      - "^chore"
+      - "^ci:"
+      - Merge pull request
+      - Merge remote-tracking branch
+      - Merge branch
+  groups:
+    - title: New
+      regexp: '^.*?feat(\(.+\))??!?:.+$'
+      order: 100
+    - title: Fixed
+      regexp: '^.*?fix(\(.+\))??!?:.+$'
+      order: 200
+    - title: Docs
+      regexp: '^.*?docs(\(.+\))??!?:.+$'
+      order: 300
+    - title: Other
+      order: 9999
+
+release:
+  # `v2.0.2-fork.1` is a semver pre-release, but for this fork it is a normal
+  # release, so publish it as one and mark it as the latest.
+  prerelease: "false"
+  make_latest: "true"
+  footer: |
+    Fork of [charmbracelet/gum](https://github.com/charmbracelet/gum), based on upstream `v{{ .Major }}.{{ .Minor }}.{{ .Patch }}`.
