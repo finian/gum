@@ -3,6 +3,18 @@ on:
   push:
   pull_request:
 
+# The shared workflow asks for these. Declare them here so it also works where
+# the default GITHUB_TOKEN is read-only (e.g. forks).
+permissions:
+  contents: read
+  pull-requests: read
+  checks: write
+
 jobs:
   lint:
     uses: charmbracelet/meta/.github/workflows/lint.yml@main
+    with:
+      # The shared default path is built from the repository owner, which only
+      # resolves in charmbracelet repos. This file is kept in sync with it by
+      # the lint-sync workflow.
+      golangci_path: .golangci.yml
