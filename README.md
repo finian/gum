@@ -288,6 +288,14 @@ Display a spinner while running a script or command. The spinner will
 automatically stop after the given command exits.
 
 To view or pipe the command's output, use the `--show-output` flag.
+To show a live, scrolling view of the last few lines while the command runs, use
+`--live-lines`. On its own it prints nothing once the command finishes; combine it
+with `--show-output` to also print the full output, or with `--show-error` to print
+it only if the command fails:
+
+```bash
+gum spin --show-error --live-lines 5 --title "Building..." -- make build
+```
 
 ```bash
 gum spin --spinner dot --title "Buying Bubble Gum..." -- sleep 5

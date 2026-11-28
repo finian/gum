@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 	"syscall"
 
 	"charm.land/bubbles/v2/spinner"
@@ -45,6 +46,7 @@ type model struct {
 	showStdout bool
 	showStderr bool
 	showError  bool
+	liveLines  int
 	err        error
 }
 
@@ -152,15 +154,23 @@ func (m model) View() tea.View {
 	}
 
 	var out string
-	if m.showStderr {
-		out += errbuf.String()
-	}
-	if m.showStdout {
-		out += outbuf.String()
+	switch {
+	case m.showStderr && m.showStdout:
+		// Use the combined buffer so both streams stay in the order they
+		// were written (important when only the last lines are shown).
+		out = bothbuf.String()
+	case m.showStderr:
+		out = errbuf.String()
+	case m.showStdout:
+		out = outbuf.String()
 	}
 
 	if !m.isTTY {
 		return tea.NewView(m.title)
+	}
+
+	if m.liveLines > 0 {
+		out = lastLines(out, m.liveLines)
 	}
 
 	var header string
@@ -169,9 +179,34 @@ func (m model) View() tea.View {
 	} else {
 		header = m.title + " " + m.spinner.View()
 	}
+	content := header
+	if out != "" {
+		content = lipgloss.JoinVertical(lipgloss.Left, header, "", out)
+	}
 	return tea.NewView(lipgloss.NewStyle().
 		Padding(m.padding...).
-		Render(header, "", out))
+		Render(content))
+}
+
+// lastLines returns the last n lines of s. Carriage-return based redraws
+// (e.g. progress bars) are collapsed so only the latest state of each line
+// is kept.
+func lastLines(s string, n int) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.TrimSuffix(s, "\n")
+	if s == "" {
+		return ""
+	}
+	lines := strings.Split(s, "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	for i, line := range lines {
+		if idx := strings.LastIndex(line, "\r"); idx >= 0 {
+			lines[i] = line[idx+1:]
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {

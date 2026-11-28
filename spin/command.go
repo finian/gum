@@ -22,14 +22,18 @@ func (o Options) Run() error {
 	s.Style = o.SpinnerStyle.ToLipgloss()
 	s.Spinner = spinnerMap[o.Spinner]
 	top, right, bottom, left := style.ParsePadding(o.Padding)
+	// --live-lines shows a live, scrolling tail of the output on its own;
+	// what is printed when the command finishes is still decided by the
+	// --show-* flags (see below).
 	m := model{
 		spinner:    s,
 		title:      o.TitleStyle.ToLipgloss().Render(o.Title),
 		command:    o.Command,
 		align:      o.Align,
-		showStdout: (o.ShowOutput || o.ShowStdout) && isOutTTY,
-		showStderr: (o.ShowOutput || o.ShowStderr) && isErrTTY,
+		showStdout: (o.ShowOutput || o.ShowStdout || o.LiveLines > 0) && isOutTTY,
+		showStderr: (o.ShowOutput || o.ShowStderr || o.LiveLines > 0) && isErrTTY,
 		showError:  o.ShowError,
+		liveLines:  o.LiveLines,
 		isTTY:      isErrTTY,
 		padding:    []int{top, right, bottom, left},
 	}
