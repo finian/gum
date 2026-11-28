@@ -1,0 +1,76 @@
+# Builds and publishes a GitHub Release for this fork with the free (OSS)
+# edition of GoReleaser. No accounts, licence keys or secrets are needed: it
+# only uses the GITHUB_TOKEN that GitHub provides to every run.
+#
+# Release by pushing a tag of the form v<upstream version>-fork.<n>:
+#
+#   git tag v2.0.2-fork.1 && git push origin v2.0.2-fork.1
+#
+# Upstream tags (v2.0.2, ...) never match, so pushing them does not release.
+
+name: fork-release
+
+on:
+  push:
+    tags:
+      - "v*-fork.*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fork-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # full history and tags for the changelog
+
+      - name: Check tag format
+        run: |
+          if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-fork\.[0-9]+$ ]]; then
+            echo "::error::Tag '$GITHUB_REF_NAME' must look like v2.0.2-fork.1"
+            exit 1
+          fi
+
+      - name: Pick the previous tag for the changelog
+        run: |
+          current="$GITHUB_REF_NAME"
+          # The fork release just below this one...
+          prev="$(git tag --list 'v*-fork.*' --sort=-v:refname \
+            | awk -v cur="$current" 'found { print; exit } $0 == cur { found = 1 }')"
+          # ...or, for the first fork release on a base, the upstream tag it is
+          # based on (fetched from upstream if this repo does not have it).
+          if [ -z "$prev" ]; then
+            base="${current%%-fork.*}"
+            git rev-parse -q --verify "refs/tags/$base" >/dev/null \
+              || git fetch --no-tags https://github.com/charmbracelet/gum.git \
+                   "refs/tags/$base:refs/tags/$base" || true
+            if git rev-parse -q --verify "refs/tags/$base" >/dev/null; then
+              prev="$base"
+            fi
+          fi
+          echo "Current tag: $current, previous tag: ${prev:-<none>}"
+          echo "GORELEASER_CURRENT_TAG=$current" >> "$GITHUB_ENV"
+          if [ -n "$prev" ]; then
+            echo "GORELEASER_PREVIOUS_TAG=$prev" >> "$GITHUB_ENV"
+          fi
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Test
+        run: go test ./...
+
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser # the free edition
+          version: "~> v2"
+          args: release --clean --config .goreleaser.fork.yml
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
